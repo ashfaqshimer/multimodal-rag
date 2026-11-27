@@ -64,6 +64,18 @@ def _support_block(hits: list[Hit], skip_id: str) -> str:
 _CITE = re.compile(r"\[([^\[\]]+?)\]")
 
 
+def _first_sentences(text: str, limit: int = 220) -> str:
+    """Whole sentences up to `limit` chars (at least one), never a cut mid-word."""
+    out = ""
+    for s in re.split(r"(?<=[.!?])\s+", text.strip()):
+        if out and len(out) + 1 + len(s) > limit:
+            break
+        out = f"{out} {s}".strip()
+    if len(out) > limit * 2:  # a single very long sentence
+        out = out[:limit].rsplit(" ", 1)[0] + "…"
+    return out
+
+
 _SENTENCE = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z0-9\"(])")
 
 
@@ -132,8 +144,11 @@ def answer(question: str, k: int = 5, unit_type: str | None = None, mode: str | 
                   f"Other sources:\n{support}\n\nAnswer the question.")
         text = llm.chat("figure", prompt, system=SYSTEM.replace("{id}", top.id), image=_downscale_png(image),
                         max_tokens=400)
+        printed = top.meta.get("page_caption")
         artefact = {"type": "figure", "image_url": f"/artefact/{top.id}",
-                    "caption": top.meta.get("page_caption") or top.meta.get("caption", "")[:160]}
+                    "caption": printed or _first_sentences(top.meta.get("caption", "")),
+                    # the UI must not present model-written text as the manual's own caption
+                    "caption_source": "printed" if printed else "generated"}
     elif top.type == "table":
         rows = top.artefact.table_rows or []
         prompt = (f"Question: {question}\n\n<source id=\"{top.id}\" type=\"table\">\n{_format_table(rows)}\n</source>\n"

@@ -110,3 +110,13 @@ def test_sentence_citing_only_unretrieved_units_is_dropped():
     assert out == "Item 4 is a gasket [d:p1:tab1]. Items 11 and 12 are also gaskets [d:p1:tab1]."
     assert cited == ["d:p1:tab1"] and unknown == ["x:p9:tab1", "x:p9:tab1"]
     assert _check_citations("Only this [x:p9:tab1].", allowed)[0] == ""
+
+
+def test_generated_caption_is_whole_sentences():
+    from app.generate import _first_sentences
+    cap = ("TM 9-2320-360-24P, Figure 3. Cylinder Block (Sheet 3 of 3). Page 2-8. This is an exploded-view "
+           "illustration of an engine cylinder block assembly. Callout numbers 1 through 38 are shown, "
+           "including the stabilizer and cap-brace pieces.")
+    out = _first_sentences(cap)
+    assert out.endswith(".") and len(out) <= 220 and "Callout number" not in out.rstrip(".")[-15:]
+    assert _first_sentences("One very long sentence " * 40).endswith("…")

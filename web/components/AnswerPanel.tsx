@@ -157,7 +157,14 @@ export default function AnswerPanel({
                 />
               </a>
               {result.artefact.caption && (
-                <figcaption className="mt-1 text-sm text-stone-600">{result.artefact.caption}</figcaption>
+                <figcaption className="mt-1 text-sm text-stone-600">
+                  {result.artefact.caption_source === "generated" && (
+                    <span className="mr-1.5 rounded bg-stone-100 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-stone-500" title="Written by a vision model to make the figure searchable. Not text from the manual.">
+                      Generated description
+                    </span>
+                  )}
+                  {result.artefact.caption}
+                </figcaption>
               )}
             </figure>
           )}

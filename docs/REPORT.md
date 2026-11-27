@@ -240,7 +240,7 @@ need the per-question reading next to them.
 2. Answer-time grounding for the figure path: the eng-fig08-q4 failure came from the model
    reading the illustration and overreaching. Prefer the table rows when both are present.
 3. A larger ViDoRe sample for figures and tables (n=9 and n=4 cannot rank fixes).
-4. Fix the truncated figure caption shown under the image in the UI (cosmetic).
+4. ~~Truncated figure caption in the UI.~~ Done: when a page has no printed caption, the UI shows whole sentences of the generated caption, labelled "Generated description", so model-written text is never shown as if it were the manual's own caption.
 
 ![Table answer](img/table-answer.jpg)
 ![Figure answer](img/figure-answer.jpg)

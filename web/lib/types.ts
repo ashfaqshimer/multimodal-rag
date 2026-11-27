@@ -19,7 +19,7 @@ export interface Source {
 }
 
 export type Artefact =
-  | { type: "figure"; image_url: string; caption?: string }
+  | { type: "figure"; image_url: string; caption?: string; caption_source?: "printed" | "generated" }
   | { type: "table"; rows: string[][]; highlight_rows: number[]; image_url?: string | null; caption?: string }
   | { type: "text"; text: string };
 
