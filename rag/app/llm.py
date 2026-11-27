@@ -19,7 +19,6 @@ import openai
 from .config import RoleModel, Settings, settings
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-EMBED_BATCH = 16
 
 
 class ModelError(Exception):
@@ -97,7 +96,7 @@ def _embed_cache_path(s: Settings, text: str):
 
 
 def embed(texts: list[str], use_cache: bool = True) -> list[list[float]]:
-    """Embed texts with EMBED_MODEL. Batched (16 per call) and cached by content."""
+    """Embed texts with EMBED_MODEL. Batched (EMBED_BATCH per call) and cached by content."""
     s = settings()
     s.require_keys()
     out: list[list[float] | None] = [None] * len(texts)
@@ -110,8 +109,8 @@ def embed(texts: list[str], use_cache: bool = True) -> list[list[float]]:
         else:
             todo.append(i)
 
-    for start in range(0, len(todo), EMBED_BATCH):
-        idx = todo[start:start + EMBED_BATCH]
+    for start in range(0, len(todo), s.embed_batch):
+        idx = todo[start:start + s.embed_batch]
         kwargs = {"model": s.embed_model, "input": [texts[i] for i in idx]}
         if s.embed_dimensions:
             kwargs["dimensions"] = s.embed_dimensions
