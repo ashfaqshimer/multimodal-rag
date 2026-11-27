@@ -13,7 +13,7 @@ import sys
 
 from app.config import ConfigError
 from app.llm import ModelError
-from app.pipeline import build_index
+from app.pipeline import build_index  # noqa: E402
 
 
 def main() -> int:
@@ -22,7 +22,12 @@ def main() -> int:
     ap.add_argument("--corpus", nargs="+", default=["enginuity-t2", "vidore", "data-7"])
     ap.add_argument("--inject-bad-unit", action="store_true")
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--ingest-only", action="store_true", help="parse/route/extract only (no keys needed)")
     a = ap.parse_args()
+    if a.ingest_only:
+        from app.pipeline import ingest_corpora
+        ingest_corpora(a.corpus, a.workers)
+        return 0
     try:
         rep = build_index(a.corpus, inject_bad_unit=a.inject_bad_unit, workers=a.workers)
     except ConfigError as e:

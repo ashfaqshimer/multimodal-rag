@@ -20,7 +20,7 @@ from .ingest import EnginuityT2Loader, IngestResult, PdfLoader
 from .schemas import Artefact, Provenance, Unit
 from .store import get_store
 
-INGEST_VERSION = "v3"  # bump when ingest logic changes, to invalidate the ingest cache
+INGEST_VERSION = "v4"  # bump when ingest logic changes, to invalidate the ingest cache
 
 
 def corpus_sources(name: str) -> list[tuple[str, Path]]:
@@ -63,6 +63,21 @@ def _result_from_json(d: dict) -> IngestResult:
                         review_queue=[ReviewItem(**r) for r in d["review_queue"]])
 
 
+def ingest_corpora(corpora: list[str], workers: int = 4, log=print) -> list[IngestResult]:
+    s = settings()
+    jobs = [(kind, str(p), str(s.data_dir)) for c in corpora for kind, p in corpus_sources(c)]
+    missing = [j[1] for j in jobs if not Path(j[1]).exists()]
+    if missing:
+        raise FileNotFoundError(f"corpus files missing: {missing} (see README for download commands)")
+    log(f"ingesting {len(jobs)} source(s) with {workers} workers (cached after the first run)...")
+    with ProcessPoolExecutor(max_workers=workers) as ex:
+        results = list(ex.map(_ingest_one, *zip(*jobs)))
+    for (_, path, _), r in zip(jobs, results):
+        log(f"  {Path(path).name}: units {r.unit_type_counts()} pages {r.page_class_counts()} "
+            f"review {len(r.review_queue)}")
+    return results
+
+
 def build_index(corpora: list[str], inject_bad_unit: bool = False, workers: int = 4, log=print) -> dict:
     s = settings()
     s.require_keys()
@@ -72,13 +87,7 @@ def build_index(corpora: list[str], inject_bad_unit: bool = False, workers: int 
 
     # ---- ingest (parallel over files, cached)
     t0 = time.perf_counter()
-    jobs = [(kind, str(p), str(s.data_dir)) for c in corpora for kind, p in corpus_sources(c)]
-    missing = [j[1] for j in jobs if not Path(j[1]).exists()]
-    if missing:
-        raise FileNotFoundError(f"corpus files missing: {missing} (see README for download commands)")
-    log(f"ingesting {len(jobs)} source(s) with {workers} workers...")
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        results = list(ex.map(_ingest_one, *zip(*jobs)))
+    results = ingest_corpora(corpora, workers, log)
     units = [u for r in results for u in r.units]
     pages = [p for r in results for p in r.pages]
     review = [rv for r in results for rv in r.review_queue]

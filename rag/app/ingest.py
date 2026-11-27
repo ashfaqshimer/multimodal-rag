@@ -217,21 +217,73 @@ class TableRegion:
     header: list[str]
     header_bottom: float
     grid: list[list[str]]  # pdfplumber's own cell grid, used if word bucketing finds nothing
+    key_cols: int = 2      # a line with these leading columns empty continues the row above
+    title: str = ""
 
 
-def find_page_tables(plumber_page, sig: PageSignals) -> list[TableRegion]:
+TABLE_CAPTION_RE = re.compile(r"^\s*table\s+[A-Z]?\d+(?:[-.]\d+)*\.?(?:\s+\S.*)?$", re.IGNORECASE)
+
+
+def _word_lines(words: list, tol: float = 2.5) -> list[list]:
+    words = sorted(words, key=lambda w: ((w[1] + w[3]) / 2, w[0]))
+    lines: list[list] = []
+    for w in words:
+        yc = (w[1] + w[3]) / 2
+        if lines and abs(lines[-1][0] - yc) <= tol:
+            lines[-1][1].append(w)
+        else:
+            lines.append([yc, [w]])
+    return [sorted(ws, key=lambda w: w[0]) for _, ws in lines]
+
+
+def _unruled_tables(page: pymupdf.Page, plumber_page=None) -> list[TableRegion]:
+    """Tables with only a header rule: find a 'Table N-M.' caption, take the next line as the
+    column header, and split columns at the midpoints of the gaps between header groups."""
+    out = []
+    words = page.get_text("words")
+    lines = _word_lines(words)
+    for i, ws in enumerate(lines):
+        text = " ".join(w[4] for w in ws)
+        if not TABLE_CAPTION_RE.match(text):
+            continue
+        # skip the title line(s) right under the caption until a line with >=2 gapped groups
+        for hdr in lines[i + 1:i + 4]:
+            groups: list[list] = []
+            for w in hdr:
+                if groups and w[0] - groups[-1][-1][2] < 12:
+                    groups[-1].append(w)
+                else:
+                    groups.append([w])
+            if 2 <= len(groups) <= 10:
+                break
+        else:
+            continue
+        x_left = 0.0  # headers are centred over their column, so the first column starts at the margin
+        col_x0 = [x_left] + [round((groups[j - 1][-1][2] + groups[j][0][0]) / 2, 1)
+                                       for j in range(1, len(groups))]
+        header = [clean_cell(" ".join(w[4] for w in g)) for g in groups]
+        top = max(w[3] for w in hdr)
+        bottom = page.rect.height - 36
+        bbox = (x_left, min(w[1] for w in hdr), page.rect.width, bottom)
+        out.append(TableRegion(bbox, col_x0, header, top, [header], key_cols=1, title=text))
+    return out
+
+
+def find_page_tables(plumber_page, sig: PageSignals, page: pymupdf.Page | None = None) -> list[TableRegion]:
     """Detect ruled tables with pdfplumber (~20x faster than PyMuPDF's finder on these pages).
 
     Parts lists are drawn as a short header row (or two) above one tall body cell per
     column, so the header is everything above the tallest row, and that row's cells
     give the column boundaries.
     """
-    if sig.cls == "scanned" or sig.n_drawings < TABLE_MIN_DRAWINGS or plumber_page is None:
+    if sig.cls == "scanned" or plumber_page is None:
         return []
-    try:
-        tabs = plumber_page.find_tables()
-    except Exception:  # noqa: BLE001 - table finder can choke on odd pages
-        return []
+    tabs = []
+    if sig.n_drawings >= TABLE_MIN_DRAWINGS:
+        try:
+            tabs = plumber_page.find_tables()
+        except Exception:  # noqa: BLE001 - table finder can choke on odd pages
+            tabs = []
     out = []
     for t in tabs:
         grid = [[c or "" for c in r] for r in t.extract()]
@@ -258,6 +310,8 @@ def find_page_tables(plumber_page, sig: PageSignals) -> list[TableRegion]:
             header = [f"col{i+1}" for i in range(ncol)]
         out.append(TableRegion(tuple(t.bbox), col_x0, header, header_bottom,
                                [[clean_cell(c) for c in r] for r in grid]))
+    if not out and page is not None:
+        out = _unruled_tables(page, plumber_page)
     sig.n_tables = len(out)
     return out
 
@@ -301,7 +355,7 @@ def table_rows(page: pymupdf.Page, tab: TableRegion) -> list[list[str]]:
         if not any(cells):
             continue
         # a continuation line has nothing in the leading key columns -> merge into previous row
-        key_cols = cells[: min(2, ncol)]
+        key_cols = cells[: min(tab.key_cols, ncol)]
         if rows and not any(key_cols):
             prev = rows[-1]
             for i, c in enumerate(cells):
@@ -396,12 +450,12 @@ class PdfLoader(Loader):
 
             # ---- tables
             table_rects: list[pymupdf.Rect] = []
-            for ti, tab in enumerate(find_page_tables(plumber.pages[idx], sig)):
+            for ti, tab in enumerate(find_page_tables(plumber.pages[idx], sig, page)):
                 rows = table_rows(page, tab)
                 if len(rows) < 2:
                     continue
                 table_rects.append(pymupdf.Rect(tab.bbox))
-                heading = _table_heading(rows)
+                heading = tab.title or _table_heading(rows)
                 res.units.append(Unit(
                     type="table", search_text="",  # linearised in enrich
                     artefact=Artefact(table_rows=rows),
