@@ -72,7 +72,7 @@ def caption_figure(u: Unit) -> tuple[str, bool]:
     p = _caption_cache_path(image, hint)
     if p.exists():
         llm.STATS.cache_hits += 1
-        return json.loads(p.read_text())["caption"], True
+        return json.loads(p.read_text(encoding="utf-8"))["caption"], True
     text = llm.chat("vision", CAPTION_PROMPT.format(hint=hint), image=image, max_tokens=400)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"caption": text, "unit_id": u.id, "model": s.role("vision").model,

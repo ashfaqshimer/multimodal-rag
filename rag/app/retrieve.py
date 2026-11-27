@@ -30,7 +30,7 @@ def index_report() -> dict:
     p = settings().index_report_path
     if not p.exists():
         raise IndexError_("No index found. Build it first:  python -m scripts.build_index")
-    return json.loads(p.read_text())
+    return json.loads(p.read_text(encoding="utf-8"))
 
 
 def check_index() -> dict:

@@ -227,8 +227,8 @@ def _fmt_a(a: dict) -> str:
 
 def compare(a_name: str, b_name: str) -> None:
     d = settings().data_dir / "eval"
-    A = json.loads((d / a_name / "report.json").read_text())["layer_a"]
-    B = json.loads((d / b_name / "report.json").read_text())["layer_a"]
+    A = json.loads((d / a_name / "report.json").read_text(encoding="utf-8"))["layer_a"]
+    B = json.loads((d / b_name / "report.json").read_text(encoding="utf-8"))["layer_a"]
     print(f"Layer A: {a_name} -> {b_name}")
     for t in ("text", "figure", "table", "all"):
         if t in A["by_type"] and t in B["by_type"]:
