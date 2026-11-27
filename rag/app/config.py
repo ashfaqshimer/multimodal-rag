@@ -42,12 +42,15 @@ class Settings:
     embed_model: str
     embed_dimensions: int | None
     embed_images: bool
+    embed_batch: int
     roles: dict[str, RoleModel]
     openrouter_rpm: int
     vector_backend: str
     qdrant_url: str
     qdrant_collection: str
     cors_origins: list[str]
+    retrieval_mode: str
+    bm25_weight: float
     data_dir: Path = field(default=RAG_ROOT / "data")
 
     @property
@@ -115,12 +118,15 @@ def load_settings() -> Settings:
         embed_model=embed_model,
         embed_dimensions=dims,
         embed_images=_bool("EMBED_IMAGES"),
+        embed_batch=int(_get("EMBED_BATCH", "32") or 32),
         roles=roles,
         openrouter_rpm=int(_get("OPENROUTER_RPM", "18") or 18),
         vector_backend=backend,
         qdrant_url=_get("QDRANT_URL", "http://localhost:6333"),
         qdrant_collection=_get("QDRANT_COLLECTION", "manuals"),
         cors_origins=[o.strip() for o in _get("CORS_ORIGINS", "http://localhost:3000").split(",") if o.strip()],
+        retrieval_mode=_get("RETRIEVAL_MODE", "vector").lower(),
+        bm25_weight=float(_get("BM25_WEIGHT", "0.5") or 0.5),
     )
 
 
