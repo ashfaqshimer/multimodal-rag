@@ -51,6 +51,7 @@ class Settings:
     cors_origins: list[str]
     retrieval_mode: str
     bm25_weight: float
+    link_figure_tables: bool = False
     data_dir: Path = field(default=RAG_ROOT / "data")
 
     @property
@@ -127,6 +128,7 @@ def load_settings() -> Settings:
         cors_origins=[o.strip() for o in _get("CORS_ORIGINS", "http://localhost:3000").split(",") if o.strip()],
         retrieval_mode=_get("RETRIEVAL_MODE", "vector").lower(),
         bm25_weight=float(_get("BM25_WEIGHT", "0.5") or 0.5),
+        link_figure_tables=(_get("LINK_FIGURE_TABLES", "false") or "false").lower() in ("1", "true", "yes"),
     )
 
 

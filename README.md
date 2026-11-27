@@ -33,6 +33,9 @@ only for public datasets: every corpus used here is public.
 
 ## Run
 
+After the one-time setup below, `.\dev.ps1` (PowerShell) or `./dev.sh` (bash) from the repo root starts Qdrant, the API (:8000,
+auto-reload) and the UI (:3000) together; Ctrl+C stops the API and UI.
+
 Prerequisites: Docker, [uv](https://docs.astral.sh/uv/), Node 20+. Commands use Git Bash
 paths on Windows; on macOS or Linux, use `.venv/bin/python` instead.
 
@@ -45,7 +48,7 @@ cd rag
 uv venv --python 3.12 .venv
 uv pip install -p .venv -r requirements.txt
 cp .env.example .env                              # fill in OPENROUTER_API_KEY and ANTHROPIC_API_KEY
-.venv/Scripts/python -m pytest -q                 # 25 wiring tests, no network
+.venv/Scripts/python -m pytest -q                 # 27 wiring tests, no network
 .venv/Scripts/python -m scripts.check_qdrant
 .venv/Scripts/python -m scripts.check_models      # T1 readiness log -> data/readiness_log.json
 
@@ -79,6 +82,7 @@ Reports go to `rag/data/eval/<name>/report.json`, with per-question results.
   `EMBED_BATCH=32` takes about 102 OpenRouter calls, more than the free tier's 50 calls a
   day; with 10 credits the cap rises to 1,000 a day. Raise `EMBED_BATCH` to shrink the call
   count, or build one corpus at a time (`--corpus enginuity-t2`).
+  The measured build used `EMBED_BATCH=128`: 26 calls, 267 s end to end.
 - Captioning costs 352 Haiku vision calls, made once: captions are cached by image, prompt
   version and model.
 - Every result is cached (ingest, captions, embeddings), so a rebuild that changes nothing costs 0 model calls.

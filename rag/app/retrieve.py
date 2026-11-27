@@ -104,6 +104,41 @@ def _fuse(vec: list[Hit], lex: list[Hit], k: int, w_lex: float) -> list[Hit]:
     return [Hit(keep[uid].unit, round(fused[uid], 4)) for uid in ranked]
 
 
+# ---------------------------------------------------------------- figure -> table linking
+
+_siblings = None
+MAX_LINKED_PER_FIGURE = 2
+
+
+def _table_siblings() -> dict[tuple[str, int], list]:
+    """(document_id, page) -> table units on that page. A parts illustration and its parts list
+    share a page, so a retrieved figure brings its table with it."""
+    global _siblings
+    if _siblings is None:
+        _siblings = {}
+        for u in get_store().all_units():
+            if u.type == "table" and u.provenance.is_sourced:
+                _siblings.setdefault((u.provenance.document_id, u.provenance.page), []).append(u)
+    return _siblings
+
+
+def _link_tables(hits: list[Hit], k: int) -> list[Hit]:
+    sib = _table_siblings()
+    seen = {h.unit.id for h in hits}
+    out: list[Hit] = []
+    for h in hits:
+        out.append(h)
+        if h.unit.type != "figure":
+            continue
+        p = h.unit.provenance
+        for t in sib.get((p.document_id, p.page), [])[:MAX_LINKED_PER_FIGURE]:
+            if t.id not in seen:
+                seen.add(t.id)
+                linked = t.model_copy(update={"meta": {**t.meta, "linked_from": h.unit.id}})
+                out.append(Hit(linked, h.score))
+    return out[:k]
+
+
 # ---------------------------------------------------------------- public API
 
 def retrieve(question: str, k: int = 5, unit_type: str | None = None, mode: str | None = None) -> RetrievalResult:
@@ -130,6 +165,8 @@ def retrieve_batch(questions: list[str], k: int = 5, unit_type: str | None = Non
             hits = store.search(v, k, unit_type)
         # fail closed: an unsourced unit is never a result
         hits = [h for h in hits if h.unit.provenance.is_sourced]
+        if s.link_figure_tables and unit_type is None:
+            hits = _link_tables(hits, k)
         out.append(RetrievalResult(hits, {"embed_ms": round(embed_ms, 1),
                                           "search_ms": round((time.perf_counter() - t1) * 1000, 1),
                                           "mode": mode}))

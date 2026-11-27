@@ -98,3 +98,15 @@ def test_api_errors_and_artefact_guard(env, monkeypatch):
     monkeypatch.setattr(llm, "embed", REAL_EMBED)  # real path: key check happens before any network call
     r = c.post("/query", json={"question": "show the gearbox"})
     assert r.status_code == 503 and r.json()["error_kind"] == "config"
+
+
+def test_sentence_citing_only_unretrieved_units_is_dropped():
+    from app.generate import _check_citations
+    allowed = {"d:p1:tab1"}
+    text = ("Item 4 is a gasket [d:p1:tab1]. In fig01, item 3 is part 5138659 [x:p9:tab1]. "
+            "Items 11 and 12 are also gaskets [d:p1:tab1, x:p9:tab1].")
+    out, cited, unknown = _check_citations(text, allowed)
+    assert "5138659" not in out                      # the unsupported claim is gone, not just un-cited
+    assert out == "Item 4 is a gasket [d:p1:tab1]. Items 11 and 12 are also gaskets [d:p1:tab1]."
+    assert cited == ["d:p1:tab1"] and unknown == ["x:p9:tab1", "x:p9:tab1"]
+    assert _check_citations("Only this [x:p9:tab1].", allowed)[0] == ""

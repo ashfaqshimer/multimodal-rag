@@ -85,3 +85,21 @@ def test_hybrid_finds_exact_part_number(mem):
     _report(s)
     hits = retrieve.retrieve("which item is part 6828843?", k=3, mode="hybrid").hits
     assert hits[0].unit.id == "doc:p99:tab1"
+
+
+def test_figure_brings_its_page_table_without_mutating_the_store(monkeypatch):
+    from app import retrieve as R
+    from app.schemas import Artefact, Provenance, Unit
+    from app.store import Hit
+
+    def U(t, doc, page, uid):
+        return Unit(type=t, search_text=uid, artefact=Artefact(text=uid),
+                    provenance=Provenance(document_id=doc, page=page, unit_id=uid, source_path="x.pdf"))
+    fig, tab, other = U("figure", "d", 3, "d:p3:fig1"), U("table", "d", 3, "d:p3:tab1"), U("text", "e", 1, "e:p1:txt1")
+    monkeypatch.setattr(R, "_siblings", {("d", 3): [tab]})
+    out = R._link_tables([Hit(fig, 0.9), Hit(other, 0.8)], k=5)
+    assert [h.unit.id for h in out] == ["d:p3:fig1", "d:p3:tab1", "e:p1:txt1"]
+    assert out[1].unit.meta["linked_from"] == "d:p3:fig1"
+    assert "linked_from" not in tab.meta  # the cached unit is untouched
+    # k still caps the list, and a table already retrieved is not duplicated
+    assert len(R._link_tables([Hit(fig, 0.9), Hit(tab, 0.85), Hit(other, 0.8)], k=2)) == 2
