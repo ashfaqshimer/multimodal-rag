@@ -16,10 +16,11 @@ Run `python -m scripts.check_models`; output is saved to `rag/data/readiness_log
 
 | Role | Slug | Call OK? | Time (ms) | Notes |
 |---|---|---|---|---|
-| Embeddings | `nvidia/nemotron-3.5-embed-1b:free` | _pending key_ | | |
-| Vision / captioning | `claude-haiku-5-5` | _pending key_ | | |
-| Text generation | `claude-haiku-5-5` | _pending key_ | | |
-| Figure answers | `claude-haiku-5-5` | _pending key_ | | |
+| Embeddings | `nvidia/nemotron-3.5-embed-1b:free` | yes | 4,374 | 1,024 dims returned |
+| Vision / captioning | `claude-haiku-5-5` | yes | 1,175 | named the colour of a test image correctly |
+| Text generation | `claude-haiku-5-5` | yes | 785 | |
+| Figure answers | `claude-haiku-5-5` | yes | 630 | |
+| Judge | `claude-haiku-5-5` | yes | 822 | |
 
 Vector DB: Qdrant 1.x in Docker. `scripts.check_qdrant` passed create, upsert, count and delete.
 
@@ -88,7 +89,10 @@ Command: `python -m scripts.build_index`. It writes `rag/data/index/index_report
 refuses it at write time and lists it under `rejected_store` in the index report; the query
 path also drops any hit that is missing provenance. Tested in `tests/test_store_retrieve.py`.
 
-_Pending keys:_ caption rejections, embedding calls and build time come from `index_report.json`.
+**Build cost (measured).** 267 s in total: ingest 13 s (cached from the routing run), captions
+146 s (352 Haiku vision calls, 6 in parallel), embeddings 102 s (26 calls at batch 128), upsert
+6 s. No unit was rejected at enrichment or at write time. The figure and table artefacts take
+36.7 MB on disk; the vectors take about 13.3 MB.
 
 ## Stage 3: Retrieval baseline (Layer A, generator out of the loop)
 
@@ -106,11 +110,22 @@ Command: `python -m eval.run_eval --name baseline`
 
 | Type | n | Recall@1 | Recall@3 | Recall@5 | MRR | P@5 |
 |---|---|---|---|---|---|---|
-| text | 61 | _pending_ | | | | |
-| figure | 69 | _pending_ | | | | |
-| table | 64 | _pending_ | | | | |
+| text | 61 | 0.475 | 0.738 | 0.770 | 0.596 | 0.305 |
+| figure | 69 | 0.565 | 0.710 | 0.768 | 0.648 | 0.157 |
+| table | 64 | **0.031** | 0.219 | **0.344** | 0.156 | 0.075 |
+| all | 194 | 0.361 | 0.557 | 0.629 | 0.469 | 0.176 |
 
-Was the Stage 0 prediction right? _pending the run._
+Tagged `eval-baseline`. Report: `rag/data/eval/baseline/report.json`.
+
+**Was the Stage 0 prediction right? No.** Figures were not the worst; tables were, by a wide
+margin. The generated captions made figures findable (Enginuity figure Recall@5 is 0.83). Tables
+failed because a whole parts list, linearised into one `col=value; ...` string, embeds as a blur
+of generic part names. It loses to the many other parts lists and text chunks that use the same
+words ("SCREW, CAP, HEX", "WASHER, LOCK"). The pattern in the failures was consistent: the
+**right figure ranked first, and its own parts table was missing from the top 5**.
+
+ViDoRe figures (n=9, Recall@5 0.33) and tables (n=4, 0.00) are weak too, but the samples are too
+small to rank fixes on.
 
 ## Stage 4: Two fixes, measured before and after
 
@@ -118,8 +133,29 @@ Was the Stage 0 prediction right? _pending the run._
 
 | Fix | Failure it targets | Metric before → after | Questions that moved |
 |---|---|---|---|
-| Hybrid retrieval (`RETRIEVAL_MODE=hybrid`, BM25 weight 0.5) | Part numbers, NSNs and table titles that dense embeddings blur together | _pending_ | |
-| _second fix, chosen from the baseline failures_ | | _pending_ | |
+| 1. Hybrid retrieval (vector + BM25, weight 0.5) | Exact part names and numbers that dense embeddings blur | Table R@5 **0.344 -> 0.172**; text 0.770 -> 0.820; figure MRR 0.648 -> 0.722; all R@5 0.629 -> 0.598 | 11 entered, 17 left (15 of the 17 are Enginuity tables) |
+| 2. Figure -> table linking (`LINK_FIGURE_TABLES`) | Right figure retrieved, its parts list missing | Table R@5 **0.344 -> 0.734**, MRR 0.156 -> 0.328; text unchanged; figure 0.768 -> 0.754; all R@5 **0.629 -> 0.753** | 26 entered, 2 left |
+
+**Fix 1 is a negative result, and we kept it off.** BM25 helped where words are distinctive
+(text, and figure captions), but generic parts words matched every parts list in data-7, so
+tables got worse. It stays available (`RETRIEVAL_MODE=hybrid`, or the UI's retrieval menu); the
+default is `vector`.
+
+**Fix 2 is the one we adopted.** In a parts manual the illustration and its parts list are one
+thing, so when a figure is retrieved, up to 2 tables from the same document and page are placed
+directly after it (the k limit still holds, and an explicit type filter turns linking off).
+
+| Recall@5 by split | dev table | test table | dev figure | test figure |
+|---|---|---|---|---|
+| baseline | 0.29 | 0.39 | 0.74 | 0.80 |
+| hybrid | 0.16 | 0.18 | 0.82 | 0.77 |
+| linked (final) | **0.71** | **0.76** | 0.74 | 0.77 |
+
+The gain holds on the held-out test split, so it is not a dev-split artefact. **Caveats:** all 26 gains are Enginuity
+questions, where the dataset pairs every figure with its tables. The 4 ViDoRe table questions
+did not move (still 0). Table Recall@1 is unchanged (0.03), because a linked table ranks behind
+its figure; in the answer path the figure becomes the artefact and the table rows go to the
+model as supporting evidence.
 
 ## Stage 5: Answers and system cost (Layers B and C)
 
@@ -127,22 +163,49 @@ Command: `python -m eval.run_eval --name final --layers A B C --sample 20`
 
 | Layer B metric | Value |
 |---|---|
-| Answer correctness (LLM judge, strict) | _pending_ |
-| Faithfulness (claims supported by the sources shown) | _pending_ |
-| Citation accuracy (cited unit is a gold unit or a gold page of the right type) | _pending_ |
-| Wrong-source rate | _pending_ |
-| Artefact correctness (figure and table questions) | _pending_ |
-| Abstentions | _pending_ |
+| Answer correctness (LLM judge, strict) | 0.39 (9 of 23 answered); text 0.54, figure questions 0.20 |
+| Faithfulness (LLM judge) | 0.83 (19 of 23) |
+| Citation accuracy (cited unit is a gold unit, or a gold page of the right type) | 0.57 |
+| Wrong-source rate | 0.43 |
+| Artefact correctness (figure questions: the returned figure is the gold one) | 0.60 (6 of 10) |
+| Abstentions | 7 of 30 |
+
+Sample: 30 questions (seed 7), vector retrieval with linking. Report: `rag/data/eval/final/report.json`.
+Before the citation fix below, the same sample scored 0.30 correctness and 0.74 faithfulness.
+Haiku 5.5 does not accept a temperature setting, so generation varies between runs; read that
+change as indicative, not exact.
 
 | Layer C metric | Value |
 |---|---|
-| Latency p50 / p95, end to end | _pending_ |
+| Latency p50 / p95, end to end | 1.56 s / 3.45 s (retrieval 68 / 91 ms; generation 1.50 / 3.38 s) |
 | Model calls per query | 2 (1 embedding + 1 answer); the judge is extra and runs only in evaluation |
 | Queries a minute under the free cap | about 18 (embedding-bound); repeated questions hit the cache |
 | Ingestion time | about 220 s for data-7 (mostly OCR); every step is cached |
 | Vector index size | 3,251 × 1,024 float32 ≈ 13.3 MB |
 
-**Faithfulness spot check (5 answers, read by hand).** _pending_
+**What the numbers hide: we read the failures.**
+- **All 7 abstentions** are Enginuity serviceability questions ("Can the turbocharger be
+  repaired?"). In every case the right figure and parts list were in the top 5, but the reference answers
+  come from general knowledge ("typically replaced as a complete assembly") that the parts list
+  does not contain. Declining to answer is the intended fail-closed behaviour.
+- **The judge is too strict on correctness.** vid-37 answered "reduced to a minimum of 35 feet"
+  for a reference of "35 feet", and vid-132 contained the reference's key fact (MIL-DTL-81772
+  Type I), yet both were marked incorrect. Treat 0.39 as a lower bound.
+
+**Faithfulness spot check (5 answers, read by hand against the cited unit text).**
+
+| Question | By hand | Judge | Note |
+|---|---|---|---|
+| vid-37 | faithful | faithful | every claim is in TO_00-25-172CL-5 p45 |
+| vid-31 | faithful | **unfaithful** | each claim is in the 2 cited units; the judge confused faithfulness with agreement with the reference |
+| vid-132 | faithful | faithful | |
+| eng-fig08-q4 | **unfaithful** | unfaithful | "Yes, the pulley is included" is unsupported, and the answer contradicts itself |
+| eng-fig02-q3 | **unfaithful** | unfaithful | claims about fig01 table1 had cited a unit that was never retrieved |
+
+We agreed with the judge on 4 of 5. The eng-fig02-q3 case exposed a bug: when the model cited a
+unit that was not retrieved, we stripped the id but **kept the sentence**, leaving an unsupported
+claim that only looked uncited. Now a sentence whose citations are all invented is dropped; if
+nothing is left, the system abstains (`tests/test_generate_server.py`).
 
 ## Provenance and data handling
 - Every unit carries a document, a 1-based page and a unit id. Units missing any of these
@@ -154,6 +217,30 @@ Command: `python -m eval.run_eval --name final --layers A B C --sample 20`
 - All corpora are public. Keys live only in `rag/.env`, which is git-ignored.
 
 ## Reflection
-_To write after the measured runs: what the numbers say about the prediction, which fix
-earned its place, and what we would do next (row-level table units, image embeddings for
-figures with poor captions)._
+**The prediction was wrong, and the reason matters.** We expected figures to fail, because they
+have no text of their own. Once a vision model writes a search-oriented caption, figures were
+the easy case. Tables were the hard one, which is the opposite of what we assumed: a table has
+plenty of text, but it is the *same* text as every other parts list. The lesson is that the
+retrieval key has to be distinctive, not just present.
+
+**The fix that worked used structure, not a better model.** Hybrid search is the textbook
+answer for part numbers, and on this corpus it made tables worse. What fixed them was using a
+fact about the documents: an illustration and its parts list belong together. It cost no model
+calls and about 30 lines of code. Its weakness is the same as its strength: it depends on that
+layout. For ViDoRe's narrative manuals it did nothing.
+
+**Evaluating the evaluation.** The LLM judge was wrong on 1 of 5 faithfulness calls and too
+strict on correctness. Some Enginuity reference answers are general knowledge the manuals do
+not contain. A system that abstains correctly is scored as a miss there, so Layer B numbers
+need the per-question reading next to them.
+
+**Next, in order of expected value:**
+1. Row-level table units (one unit per part row, with the table and page as provenance), so a
+   part-number question can find the row itself (table Recall@1 is 0.03 today).
+2. Answer-time grounding for the figure path: the eng-fig08-q4 failure came from the model
+   reading the illustration and overreaching. Prefer the table rows when both are present.
+3. A larger ViDoRe sample for figures and tables (n=9 and n=4 cannot rank fixes).
+4. Fix the truncated figure caption shown under the image in the UI (cosmetic).
+
+![Table answer](img/table-answer.jpg)
+![Figure answer](img/figure-answer.jpg)

@@ -64,20 +64,36 @@ def _support_block(hits: list[Hit], skip_id: str) -> str:
 _CITE = re.compile(r"\[([^\[\]]+?)\]")
 
 
-def _check_citations(text: str, allowed: set[str]) -> tuple[str, list[str], list[str]]:
-    """Returns (text, cited_ids, unknown_ids). Unknown ids are removed from the text."""
-    cited, unknown = [], []
+_SENTENCE = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z0-9\"(])")
 
-    def sub(m):
-        ids = [x.strip() for x in m.group(1).split(",")]
-        good = [i for i in ids if i in allowed]
-        bad = [i for i in ids if i not in allowed and ":" in i]
-        cited.extend(good)
-        unknown.extend(bad)
-        if good:
-            return "[" + ", ".join(good) + "]"
-        return "" if bad else m.group(0)
-    return _CITE.sub(sub, text).strip(), list(dict.fromkeys(cited)), unknown
+
+def _check_citations(text: str, allowed: set[str]) -> tuple[str, list[str], list[str]]:
+    """Returns (text, cited_ids, unknown_ids).
+
+    Unknown ids are removed. A sentence whose citations were ALL unknown is dropped entirely:
+    stripping the id alone would leave an unsupported claim that merely looks uncited.
+    """
+    cited, unknown = [], []
+    kept = []
+    for sent in _SENTENCE.split(text.strip()):
+        s_good, s_bad = [], []
+
+        def sub(m):
+            ids = [x.strip() for x in m.group(1).split(",")]
+            good = [i for i in ids if i in allowed]
+            bad = [i for i in ids if i not in allowed and ":" in i]
+            s_good.extend(good)
+            s_bad.extend(bad)
+            if good:
+                return "[" + ", ".join(good) + "]"
+            return "" if bad else m.group(0)
+        new = _CITE.sub(sub, sent)
+        unknown.extend(s_bad)
+        if s_bad and not s_good:
+            continue
+        cited.extend(s_good)
+        kept.append(re.sub(r"\s+([.,;])", r"\1", new).strip())
+    return " ".join(k for k in kept if k), list(dict.fromkeys(cited)), unknown
 
 
 def abstain(reason: str, hits: list[Hit], timings: dict, question: str) -> dict:
@@ -147,6 +163,12 @@ def answer(question: str, k: int = 5, unit_type: str | None = None, mode: str | 
         return res
 
     text, cited, unknown = _check_citations(text, allowed)
+    if not text:
+        res = abstain("Every claim in the drafted answer cited a source that was not retrieved, so it was "
+                      "withheld.", hits, timings, question)
+        res["calls"] = llm.STATS.calls - calls0
+        res["unknown_citations"] = unknown
+        return res
     return {
         "status": "answered", "question": question, "answer_type": top.type, "answer": text,
         "abstain_reason": None, "artefact": artefact, "citation": _citation(top),
