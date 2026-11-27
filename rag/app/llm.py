@@ -104,7 +104,7 @@ def embed(texts: list[str], use_cache: bool = True) -> list[list[float]]:
     for i, t in enumerate(texts):
         p = _embed_cache_path(s, t)
         if use_cache and p.exists():
-            out[i] = json.loads(p.read_text())
+            out[i] = json.loads(p.read_text(encoding="utf-8"))
             STATS.cache_hits += 1
         else:
             todo.append(i)

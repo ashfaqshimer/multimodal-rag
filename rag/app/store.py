@@ -125,7 +125,7 @@ class MemoryStore(VectorStore):
         self.units: list[Unit] = []
         self.vecs = np.zeros((0, 0), dtype=np.float32)
         if self.path.exists():
-            d = json.loads(self.path.read_text())
+            d = json.loads(self.path.read_text(encoding="utf-8"))
             self.units = [Unit.model_validate(u) for u in d["units"]]
             self.vecs = np.asarray(d["vectors"], dtype=np.float32)
 

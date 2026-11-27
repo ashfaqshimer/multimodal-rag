@@ -94,7 +94,7 @@ def health():
 def examples():
     p = settings().data_dir / "examples.json"
     if p.exists():
-        return json.loads(p.read_text())
+        return json.loads(p.read_text(encoding="utf-8"))
     return [
         {"type": "figure", "question": "Show the fuel control main flow body diagram."},
         {"type": "table", "question": "What is the part number for the shoulder pin in the gearbox cover group?"},

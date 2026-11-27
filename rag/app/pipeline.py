@@ -43,7 +43,7 @@ def _ingest_one(kind: str, path: str, data_dir: str) -> IngestResult:
     h = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
     cache = data_dir / "cache" / "ingest" / f"{path.stem}-{h}-{INGEST_VERSION}.json"
     if cache.exists():
-        return _result_from_json(json.loads(cache.read_text()))
+        return _result_from_json(json.loads(cache.read_text(encoding="utf-8")))
     res = PdfLoader(path, path.stem, data_dir / "artefacts").load()
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(_result_to_json(res)))
