@@ -1,0 +1,14 @@
+# model APIs
+anthropic>=0.70
+openai>=1.50
+# vector store
+qdrant-client>=1.12
+# config / schemas
+python-dotenv>=1.0
+pydantic>=2.8
+# images
+pillow>=10.4
+# datasets
+huggingface_hub>=0.26
+# tests
+pytest>=8.3

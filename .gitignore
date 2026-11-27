@@ -1,0 +1,25 @@
+# secrets
+.env
+!.env.example
+
+# data, caches, artefacts
+rag/data/
+data/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# node
+node_modules/
+web/.next/
+web/out/
+
+# misc
+.DS_Store
+Thumbs.db
+
+# course brief (kept local)
+Multi-Modal-RAG-V2.pdf
