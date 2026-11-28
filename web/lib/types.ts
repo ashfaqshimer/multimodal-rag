@@ -53,7 +53,7 @@ export interface Health {
 }
 
 export interface Example {
-  type: UnitType;
+  type: UnitType | "refusal"; // "refusal": a question the system should decline
   question: string;
 }
 

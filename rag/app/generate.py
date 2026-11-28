@@ -64,6 +64,13 @@ def _support_block(hits: list[Hit], skip_id: str) -> str:
 _CITE = re.compile(r"\[([^\[\]]+?)\]")
 
 
+def _strip_not_found(text: str) -> str:
+    """The model is told to reply NOT_IN_SOURCES alone, but sometimes gives a partial, cited answer and
+    then appends the token. Only the token is dropped; an answer that is nothing but the token becomes ''
+    (abstain). The partial answer still goes through the citation check."""
+    return re.sub(rf"\s*\b{NOT_FOUND}\b\.?\s*", " ", text).strip()
+
+
 def _first_sentences(text: str, limit: int = 220) -> str:
     """Whole sentences up to `limit` chars (at least one), never a cut mid-word."""
     out = ""
@@ -171,7 +178,8 @@ def answer(question: str, k: int = 5, unit_type: str | None = None, mode: str | 
     timings["generation"] = round((time.perf_counter() - t1) * 1000, 1)
     timings["total"] = round((time.perf_counter() - t0) * 1000, 1)
 
-    if text.strip().startswith(NOT_FOUND):
+    text = _strip_not_found(text)
+    if not text:
         res = abstain("The retrieved sources do not contain the answer, so the system will not guess.",
                       hits, timings, question)
         res["calls"] = llm.STATS.calls - calls0

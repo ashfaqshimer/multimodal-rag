@@ -62,7 +62,7 @@ cp .env.example .env                              # fill in OPENROUTER_API_KEY a
 # 4. build the index and the gold set
 .venv/Scripts/python -m scripts.route_report      # optional: Stage 1 evidence for data-7.pdf
 .venv/Scripts/python -m scripts.build_index       # ingest -> captions -> embed -> Qdrant
-.venv/Scripts/python -m scripts.build_gold        # data/qa.json (134 questions) + data/examples.json
+.venv/Scripts/python -m scripts.build_gold        # data/qa.json (134 questions)
 
 # 5. API and UI
 .venv/Scripts/python -m uvicorn app.server:app --port 8000

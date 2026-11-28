@@ -93,18 +93,6 @@ def main() -> None:
     print("by source/type:", dict(Counter((g["source"], g["type"]) for g in gold)))
     print("by split:", dict(Counter(g["split"] for g in gold)))
 
-    # three clickable examples for the UI, one per type
-    pick = {}
-    for g in gold:
-        if g["split"] != "dev":
-            continue
-        t = "table" if g["source"] == "enginuity-t2" and re.search(r"part number|NSN|stock number", g["question"], re.I) \
-            else g["type"]
-        pick.setdefault(t, g["question"])
-    examples = [{"type": t, "question": pick[t]} for t in ("figure", "table", "text") if t in pick]
-    (s.data_dir / "examples.json").write_text(json.dumps(examples, indent=1, ensure_ascii=False), encoding="utf-8")
-    print("examples:", [e["type"] for e in examples])
-
 
 if __name__ == "__main__":
     main()

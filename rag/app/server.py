@@ -92,14 +92,28 @@ def health():
 
 @app.get("/examples")
 def examples():
+    """Curated demo questions, one per answer path, each checked against the built index.
+    data/examples.json, if present, overrides them (e.g. for a different corpus)."""
     p = settings().data_dir / "examples.json"
     if p.exists():
         return json.loads(p.read_text(encoding="utf-8"))
-    return [
-        {"type": "figure", "question": "Show the fuel control main flow body diagram."},
-        {"type": "table", "question": "What is the part number for the shoulder pin in the gearbox cover group?"},
-        {"type": "text", "question": "What should be done in an emergency shutdown?"},
-    ]
+    return DEMO_EXAMPLES
+
+
+DEMO_EXAMPLES = [
+    # answered with the exploded diagram; its two parts tables are linked in as sources
+    {"type": "figure", "question": "For the stabilizer and cap-brace pieces at the bottom of the block (items 36, 37, "
+                                   "38), do those come with the mounting hardware, or do I need to purchase the "
+                                   "bolts and washers from the parts list as well?"},
+    # answered with the parts table; row 7 (MS35338-48, qty 2) is highlighted
+    {"type": "table", "question": "What is the part number and quantity of the lock washer on the cylinder block "
+                                  "plates?"},
+    # answered from TO_00-25-172CL-5 p.45: 50 ft preferred, 35 ft minimum, ARFF vehicle required below 50 ft
+    {"type": "text", "question": "What is the minimum wing tip separation during rapid defueling, and what is "
+                                 "required if it is less than 50 feet?"},
+    # not in any indexed manual: the system abstains and says why
+    {"type": "refusal", "question": "What is the takeoff thrust rating of the F-35 engine?"},
+]
 
 
 @app.get("/artefact/{unit_id:path}")

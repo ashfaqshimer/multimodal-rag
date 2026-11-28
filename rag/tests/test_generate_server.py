@@ -120,3 +120,19 @@ def test_generated_caption_is_whole_sentences():
     out = _first_sentences(cap)
     assert out.endswith(".") and len(out) <= 220 and "Callout number" not in out.rstrip(".")[-15:]
     assert _first_sentences("One very long sentence " * 40).endswith("…")
+
+
+def test_not_in_sources_token_never_leaks_into_an_answer():
+    from app.generate import _strip_not_found
+    assert _strip_not_found("NOT_IN_SOURCES") == ""                       # -> abstain
+    assert _strip_not_found("  NOT_IN_SOURCES.\n") == ""
+    partial = "The sources list plugs by part number [a:p1:tab1]. NOT_IN_SOURCES"
+    assert _strip_not_found(partial) == "The sources list plugs by part number [a:p1:tab1]."
+
+
+def test_demo_examples_cover_every_answer_path(tmp_path, monkeypatch):
+    import dataclasses
+    from app import config, server
+    monkeypatch.setattr(config, "_settings", dataclasses.replace(config.settings(), data_dir=tmp_path))
+    types = [e["type"] for e in server.examples()]
+    assert types == ["figure", "table", "text", "refusal"]
